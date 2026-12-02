@@ -1,93 +1,55 @@
-# Text Chart Generator
-Text Chart Generator microservice for PNW Monoliths CS361.
+# text-chart-generator
 
-Takes a list of labels and a list of numbers and sends back a bar chart made of plain text,
-so a terminal program can show trends without any graphics. The biggest number gets the
-longest bar and the rest are sized to match. Uses Python and Flask.
+Flask microservice that turns a list of labels and numbers into a bar chart made of plain text.
 
-- Endpoint: `POST http://localhost:5046/chart`
-- Communication: REST API (JSON in, JSON out)
+## Run
 
-## Running it
-
-1. Open a terminal in this folder
-2. Make a virtual environment: `python -m venv .venv`
-3. Turn it on: `.venv\Scripts\activate` on Windows, or `source .venv/bin/activate` on Mac/Linux
-4. Install Flask: `python -m pip install -r requirements.txt`
-5. Start the service:
 ```sh
+python -m venv .venv
+.venv\Scripts\activate.bat
+pip install -r requirements.txt
 cd src
 python app.py
 ```
-The service runs at http://localhost:5046
+
+Runs on http://localhost:5046. Test it with `python test_program.py` from this folder.
 
 ## How to request data
 
-Send a `POST` to `/chart` with a JSON body:
+Send a `POST` to `/chart` with JSON:
 
 | Field | Required | What it is |
 | ----- | -------- | ---------- |
 | `labels` | yes | list of text labels, one per bar |
 | `values` | yes | list of numbers (0 or more), same length as `labels` |
-| `width` | no | how long the longest bar is, a whole number from 1 to 100. Default is 20 |
-| `char` | no | the character the bars are made of. Default is `#` |
-
-Example request (Python):
+| `width` | no | length of the longest bar, 1 to 100. Default 20 |
+| `char` | no | the bar character. Default `#` |
 
 ```python
-import json
-import urllib.request
-import urllib.error
+import json, urllib.request
 
-# labels and values are required, width and char are optional
-body = {
-    "labels": ["Oct 12", "Oct 16", "Oct 19"],
-    "values": [135, 155, 185],
-    "width": 20,
-    "char": "#"
-}
-
+body = {"labels": ["Oct 12", "Oct 16", "Oct 19"], "values": [135, 155, 185]}
 request = urllib.request.Request("http://localhost:5046/chart", data=json.dumps(body).encode("utf-8"),
                                  headers={"Content-Type": "application/json"}, method="POST")
+response = urllib.request.urlopen(request)
 ```
 
 ## How to receive data
 
-The chart comes back in the response to the same request.
-
-- Success: `200` with JSON `{"chart": "<the chart text>"}`. The chart has one line per label,
-  and each line is the label, the bar, and the number. Lines are split with `\n`.
-- Failure: `400` with JSON `{"error": "<what went wrong>"}`. This happens when:
-  - `labels` or `values` is missing, empty, or not a list
-  - `labels` and `values` are different lengths
-  - a value isn't a number or is negative
-  - `width` isn't a whole number from 1 to 100
-  - `char` isn't exactly one character
-
-Example of receiving (Python):
+The response is JSON with the chart in `"chart"`, one line per label.
 
 ```python
-try:
-    with urllib.request.urlopen(request) as response:
-        data = json.loads(response.read().decode("utf-8"))
-        print(data["chart"])
-
-except urllib.error.HTTPError as error:
-    # 400 errors end up here, the body has the error message
-    problem = json.loads(error.read().decode("utf-8"))
-    print(error.code, problem["error"])
+data = json.loads(response.read().decode("utf-8"))
+print(data["chart"])
 ```
 
-That prints:
 ```
 Oct 12  ###############       135
 Oct 16  #################     155
 Oct 19  ####################  185
 ```
 
-The full test program is in `test_program.py`. Start the service, then run
-`python test_program.py` from this folder. It runs the cases for both user stories and some
-bad requests, and prints PASS or FAIL for each one.
+Bad requests (lists missing or different lengths, a value that isn't a number, a bad width or char) get a 400 with `{"error": "..."}`.
 
 ## UML sequence diagram
 
@@ -96,9 +58,8 @@ sequenceDiagram
     actor Client as Test program
     participant API as text-chart-generator
 
-    Client->>API: POST /chart (JSON with labels and values)
+    Client->>API: POST /chart (labels and values)
     API->>API: chart() checks the request
-
     alt valid request
         API->>API: make_chart() builds the bars
         API-->>Client: 200 JSON with chart text
